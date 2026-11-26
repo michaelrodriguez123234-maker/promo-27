@@ -2947,7 +2947,7 @@ function startCloud(code,importarLocales){
       fsDb=firebase.firestore();
       /* bloqueadores como Brave cortan el canal normal de Firestore;
          con long polling la conexión pasa igual */
-      try{fsDb.settings({experimentalAutoDetectLongPolling:true,merge:true});}catch(e){}
+      try{fsDb.settings({experimentalForceLongPolling:true,merge:true});}catch(e){}
     }
   }catch(e){cloudMsg('No pude iniciar Firebase: '+(e&&e.message||''),true);return;}
   stopCloud();
