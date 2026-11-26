@@ -2752,6 +2752,29 @@ function addGuests(rows){
   }
   return added.length;
 }
+function editGuest(code){
+  if(soloVer)return;
+  var g=guestByCode(code);if(!g)return;
+  var name=prompt('Nombre del invitado:',g.name);
+  if(name===null)return;
+  name=name.trim();
+  if(!name){alert2('El nombre no puede quedar vacío');return;}
+  var duplicate=guests.some(function(x){return x.code!==code&&normName(x.name)===normName(name);});
+  if(duplicate){alert2('Ya existe un invitado con ese nombre');return;}
+  var note=prompt('Nota (mesa, acompañantes, etc.):',g.note||'');
+  if(note===null)return;
+  var email=prompt('Correo electrónico:',g.email||'');
+  if(email===null)return;
+  var before=g.name;
+  g.name=name;g.note=note.trim();g.email=email.trim();
+  if(checkins[code])checkins[code].name=name;
+  save();renderAll();nubeGuardarInvitados([g]);
+  if(checkins[code]&&cloudOn()&&!soloVer){
+    colEnt().doc(code).set({code:code,name:name,at:checkins[code].at});
+  }
+  anotar('edicion',before===name?name:before+' → '+name);
+  alert2('Invitado actualizado');
+}
 function removeGuest(code){
   var q=guestByCode(code);
   if(q)anotar('baja',q.name);
@@ -2914,7 +2937,7 @@ function stopCloud(){
   unsubs.forEach(function(u){try{u();}catch(e){}});
   unsubs=[];cloudReady=false;
 }
-function startCloud(code){
+function startCloud(code,importarLocales){
   if(typeof firebase==='undefined'||!firebase.initializeApp){
     cloudMsg('No cargó la librería de Firebase. Revisa tu internet y recarga.',true);return;
   }
@@ -2930,7 +2953,9 @@ function startCloud(code){
   stopCloud();
   evCode=code;
   try{localStorage.setItem(LSEV,code);}catch(e){}
-  subirPendiente=soloVer?null:guests.slice();
+  /* Solo al crear un evento nuevo se importa la lista local.
+     Al unirse a uno existente, la nube es la fuente de verdad. */
+  subirPendiente=(!soloVer&&importarLocales)?guests.slice():null;
   cloudUI();
   cloudMsg('Conectando…');
   clearTimeout(avisoCache);
@@ -3094,6 +3119,7 @@ async function anotar(accion,detalle){
   }catch(e){}
 }
 function textoAccion(r){
+  if(r.accion==='edicion')return r.quien+' editó '+r.detalle;
   if(r.accion==='entrada')return r.quien+' registró la entrada de '+r.detalle;
   if(r.accion==='alta')return r.quien+' agregó '+r.detalle;
   if(r.accion==='baja')return r.quien+' quitó a '+r.detalle;
@@ -3158,7 +3184,8 @@ function renderGuests(){
     var ins=!!checkins[g.code];
     return '<div class="item"><div class="grow"><div class="nm">'+esc(g.name)+'</div><div class="cd">'+
       esc(g.code)+(g.note?' &middot; '+esc(g.note):'')+'</div></div><span class="chip '+(ins?'in':'out')+'">'+
-      (ins?'Entró':'Falta')+'</span><button class="btn ghost" data-del="'+esc(g.code)+
+      (ins?'Entró':'Falta')+'</span><button class="btn ghost" data-edit="'+esc(g.code)+
+      '" style="padding:6px 9px;font-size:12px">Editar</button><button class="btn ghost" data-del="'+esc(g.code)+
       '" style="padding:6px 9px;font-size:12px;color:var(--muted)">Quitar</button></div>';
   }).join('');
 }
@@ -3443,6 +3470,8 @@ $('btnLock').addEventListener('click',function(){
 $('filterGuests').addEventListener('input',renderGuests);
 var pendingDel=null;
 $('guestList').addEventListener('click',function(e){
+  var edit=e.target.closest('[data-edit]');
+  if(edit){editGuest(edit.getAttribute('data-edit'));return;}
   var b=e.target.closest('[data-del]');if(!b)return;
   var code=b.getAttribute('data-del'),g=guestByCode(code);if(!g)return;
   if(pendingDel===code){pendingDel=null;removeGuest(code);return;}
@@ -3486,7 +3515,7 @@ $('fileRestore').addEventListener('change',function(e){
   fr.readAsText(f);});
 
 $('btnNewEvent').addEventListener('click',function(){
-  startCloud(newEventCode());
+  startCloud(newEventCode(),true);
 });
 $('btnJoinEvent').addEventListener('click',function(){
   var c=(prompt('Pega aquí el código del evento')||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
